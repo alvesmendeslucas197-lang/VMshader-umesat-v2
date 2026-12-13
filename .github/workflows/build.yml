@@ -1,0 +1,37 @@
+name: Juntar VMshader
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.7' }
+      - name: Baixar arquivos da Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download -R "$GITHUB_REPOSITORY" -p '*.zip'
+          unzip -o UmesatMod-VMshader-kit.zip
+          mv *.apk jogo.apk
+          unzip -o -q projeto.zip
+          wget -q -O apktool.jar https://github.com/iBotPeaches/Apktool/releases/download/v2.10.0/apktool_2.10.0.jar
+      - name: Compilar a janela
+        run: |
+          gradle --no-daemon :app:assembleRelease
+          mkdir dex
+          unzip -q app/build/outputs/apk/release/*.apk 'classes*.dex' -d dex
+      - name: Juntar e assinar
+        run: |
+          java -jar apktool.jar d -s jogo.apk -o jogo
+          python3 merge.py jogo
+          java -jar apktool.jar b jogo -o junto.apk
+          BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
+          $BT/zipalign -p 4 junto.apk alinhado.apk
+          keytool -genkeypair -keystore k.jks -storepass 123456 -keypass 123456 -alias k -keyalg RSA -validity 10000 -dname CN=VMshader
+          $BT/apksigner sign --ks k.jks --ks-pass pass:123456 --out UmesatMod-VMshader.apk alinhado.apk
+      - uses: actions/upload-artifact@v4
+        with: { name: UmesatMod-VMshader, path: UmesatMod-VMshader.apk }
